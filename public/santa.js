@@ -204,10 +204,30 @@
         : `<span class="santa-badge drawn">жеребьёвка проведена</span>`;
     }
 
+    // ---------- очередь всплывающих окон ----------
+    let popupBusy = false;
+    const popupQueue = [];
+    function popup(params, cb) {
+      if (!tg?.showPopup) return;
+      if (popupBusy) { popupQueue.push([params, cb]); return; }
+      popupBusy = true;
+      try {
+        tg.showPopup(params, (id) => {
+          popupBusy = false;
+          try { if (cb) cb(id); } finally {
+            const next = popupQueue.shift();
+            if (next) setTimeout(() => popup(next[0], next[1]), 300);
+          }
+        });
+      } catch (e) {
+        popupBusy = false;
+      }
+    }
+
     // ---------- универсальное подтверждение ----------
     function askConfirm({ title, message, okText }, onYes) {
       if (tg?.showPopup) {
-        tg.showPopup({
+        popup({
           title, message,
           buttons: [
             { id: "cancel", type: "cancel" },
@@ -452,7 +472,7 @@
         setTimeout(() => {
           const msg = "Теперь прикрепи его к игре, чтобы твой Санта увидел, что тебе подарить.";
           if (tg?.showPopup) {
-            tg.showPopup({
+            popup({
               title: "Вишлист создан 🎉",
               message: msg,
               buttons: [
@@ -496,7 +516,7 @@
 
       const msg = "Ты в игре! Чтобы Санта знал, что тебе подарить, сначала создай вишлист, а потом прикрепи его к игре. Это займёт минуту.";
       if (tg?.showPopup) {
-        tg.showPopup({
+        popup({
           title: "Сначала нужен вишлист 🎁",
           message: msg,
           buttons: [
@@ -537,7 +557,7 @@
         saveBtn.disabled = true;
         const res = await api(`/api/santa/${g.id}/wishlist`, "PUT", { wishlist_id: Number(wid) });
         saveBtn.disabled = false;
-        if (res.ok) { status.textContent = "✅ Вишлист прикреплён"; status.className = "form-status success"; saveBtn.textContent = "Сменить вишлист"; }
+        if (res.ok) { status.textContent = "✅ Вишлист прикреплён"; status.className = "form-status success"; saveBtn.textContent = "Сменить вишлист"; maybeAskNotifications(true); }
         else { status.textContent = "❌ " + errText(res.data); status.className = "form-status error"; }
       };
     }
@@ -728,10 +748,39 @@
       if (!currentCard.isConnected) placeCard(host, currentCard);
     }
 
+    // ---------- разрешение на сообщения от бота ----------
+    function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+    function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* хранилище недоступно */ } }
+
+    function maybeAskNotifications(force) {
+      if (!tg?.requestWriteAccess || !tg?.showPopup) return;
+      if (tg.isVersionAtLeast && !tg.isVersionAtLeast("6.9")) return;
+      if (tg.initDataUnsafe?.user?.allows_write_to_pm === true) return;
+      if (lsGet("iwl_notif_granted")) return;
+
+      const last = Number(lsGet("iwl_notif_ts") || 0);
+      if (Date.now() - last < 7 * 24 * 3600 * 1000) return; // не чаще раза в неделю
+      if (!force && modal.classList.contains("open")) return;
+
+      lsSet("iwl_notif_ts", String(Date.now()));
+      popup({
+        title: "Уведомления 🔔",
+        message: "Разрешите боту писать вам: сообщим, когда друг забронирует подарок из вашего вишлиста, когда обновится список, на который вы подписаны, и когда пройдёт жеребьёвка в «Тайном Санте».",
+        buttons: [
+          { id: "allow", type: "default", text: "Разрешить" },
+          { id: "later", type: "cancel" }
+        ]
+      }, (id) => {
+        if (id !== "allow") return;
+        tg.requestWriteAccess((allowed) => { if (allowed) lsSet("iwl_notif_granted", "1"); });
+      });
+    }
+
     mountBanner();
     mountFab();
     refreshCurrent();
     watchWishlistCreated();
+    setTimeout(() => maybeAskNotifications(false), 4000);
 
     return { open: showHome, joinByCode: (code) => joinByCode(code) };
   };
