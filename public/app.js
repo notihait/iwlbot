@@ -256,11 +256,19 @@ window.addEventListener("DOMContentLoaded", async () => {
   // =========================
   // AUTH-ОБЁРТКА ДЛЯ FETCH
   // =========================
+  function fetchWithTimeout(url, options = {}) {
+    const ms = options.timeout || 20000;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), ms);
+    return fetch(url, Object.assign({}, options, { signal: ctrl.signal }))
+      .finally(() => clearTimeout(timer));
+  }
+
   function authFetch(url, options = {}) {
     const headers = Object.assign({}, options.headers || {}, {
       "Authorization": `Bearer ${sessionToken}`
     });
-    return fetch(url, Object.assign({}, options, { headers }));
+    return fetchWithTimeout(url, Object.assign({}, options, { headers }));
   }
 
   // =========================
@@ -970,14 +978,17 @@ window.addEventListener("DOMContentLoaded", async () => {
     });
   } catch (e) {
     console.error("AUTH ERROR:", e);
-    userPillText.textContent = "ошибка авторизации";
+    userPillText.textContent = "нет связи";
     wishlistsList.innerHTML = `
       <div class="empty-state">
         <span class="glyph">⚠️</span>
-        <h3>Не удалось авторизоваться</h3>
-        <p>Откройте приложение через Telegram-бота ещё раз</p>
+        <h3>Не удалось загрузить</h3>
+        <p>Проверьте соединение. Если включён VPN, попробуйте другой сервер.</p>
+        <button class="chip-btn primary" id="retryLoad">Повторить</button>
       </div>
     `;
+    const retry = document.getElementById("retryLoad");
+    if (retry) retry.onclick = () => location.reload();
   }
 
   if (startParam && startParam.startsWith("wishlist_")) {
