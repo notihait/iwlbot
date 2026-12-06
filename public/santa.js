@@ -92,6 +92,11 @@
     .santa-current-title { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .santa-current-sub { font-size: 13px; color: #6b7280; margin-top: 2px; }
     .santa-current-arrow { color: #b91c1c; font-size: 18px; }
+
+    .santa-empty-wl { text-align: center; padding: 6px 4px 2px; }
+    .santa-empty-wl-ico { font-size: 34px; line-height: 1; margin-bottom: 6px; }
+    .santa-empty-wl-title { font-weight: 700; font-size: 16px; margin-bottom: 4px; }
+    .santa-empty-wl-text { font-size: 14px; color: #6b7280; margin-bottom: 12px; line-height: 1.35; }
   `;
 
   function pluralDays(n) {
@@ -430,6 +435,80 @@
       }
     }
 
+    // ---------- нет ни одного вишлиста: предлагаем создать ----------
+    const promptedGames = new Set();
+    let pendingAttachGameId = null;
+
+    // Когда человек создал вишлист (список на главном экране обновился),
+    // предлагаем сразу вернуться в игру и прикрепить его.
+    function watchWishlistCreated() {
+      const list = document.getElementById("wishlistsList");
+      if (!list) return;
+      new MutationObserver(() => {
+        if (!pendingAttachGameId) return;
+        if (!list.querySelector(".tag-card")) return;
+        const gameId = pendingAttachGameId;
+        pendingAttachGameId = null;
+        setTimeout(() => {
+          const msg = "Теперь прикрепи его к игре, чтобы твой Санта увидел, что тебе подарить.";
+          if (tg?.showPopup) {
+            tg.showPopup({
+              title: "Вишлист создан 🎉",
+              message: msg,
+              buttons: [
+                { id: "go", type: "default", text: "Прикрепить" },
+                { id: "later", type: "cancel" }
+              ]
+            }, (id) => { if (id === "go") openGame(gameId); });
+          } else if (confirm("Вишлист создан! " + msg)) {
+            openGame(gameId);
+          }
+        }, 600);
+      }).observe(list, { childList: true });
+    }
+
+    function goCreateWishlist(gameId) {
+      pendingAttachGameId = gameId || null;
+      closeModal();
+      if (typeof ctx.openCreateWishlist === "function") { ctx.openCreateWishlist(); return; }
+      const fab = document.getElementById("fabCreate");
+      if (fab) fab.click();
+    }
+
+    function renderNoWishlist(g) {
+      const select = bodyEl.querySelector("#sWishSelect");
+      const block = select ? select.closest(".santa-block") : null;
+      if (block) {
+        block.innerHTML = `
+          <h4>Мой вишлист для Санты</h4>
+          <div class="santa-empty-wl">
+            <div class="santa-empty-wl-ico">🎁</div>
+            <div class="santa-empty-wl-title">Ты в игре! Осталось два шага</div>
+            <div class="santa-empty-wl-text">1. Создай вишлист.<br>2. Вернись сюда и прикрепи его: Санта увидит, что тебе подарить.</div>
+            <button class="santa-btn" id="sCreateWl">+ Создать вишлист</button>
+          </div>`;
+        block.querySelector("#sCreateWl").onclick = () => goCreateWishlist(g.id);
+      }
+
+      // всплывающее окно: один раз за сеанс для каждой игры
+      if (promptedGames.has(g.id)) return;
+      promptedGames.add(g.id);
+
+      const msg = "Ты в игре! Чтобы Санта знал, что тебе подарить, сначала создай вишлист, а потом прикрепи его к игре. Это займёт минуту.";
+      if (tg?.showPopup) {
+        tg.showPopup({
+          title: "Сначала нужен вишлист 🎁",
+          message: msg,
+          buttons: [
+            { id: "create", type: "default", text: "Создать вишлист" },
+            { id: "later", type: "cancel" }
+          ]
+        }, (id) => { if (id === "create") goCreateWishlist(g.id); });
+      } else if (confirm(msg + "\n\nСоздать вишлист сейчас?")) {
+        goCreateWishlist(g.id);
+      }
+    }
+
     // ---------- выбор вишлиста ----------
     async function setupWishlistPicker(g) {
       const select = bodyEl.querySelector("#sWishSelect");
@@ -439,8 +518,7 @@
 
       const { data } = await api("/api/wishlists");
       if (!Array.isArray(data) || data.length === 0) {
-        select.innerHTML = `<option value="">У тебя пока нет вишлистов</option>`;
-        saveBtn.disabled = true;
+        renderNoWishlist(g);
         return;
       }
       select.innerHTML = `<option value="">— выбери вишлист —</option>` +
@@ -653,6 +731,7 @@
     mountBanner();
     mountFab();
     refreshCurrent();
+    watchWishlistCreated();
 
     return { open: showHome, joinByCode: (code) => joinByCode(code) };
   };
