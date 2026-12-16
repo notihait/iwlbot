@@ -984,7 +984,7 @@ window.addEventListener("DOMContentLoaded", async () => {
         <span class="glyph">⚠️</span>
         <h3>Не удалось загрузить</h3>
         <p>Проверьте соединение. Если включён VPN, попробуйте другой сервер.</p>
-        <button class="chip-btn primary" id="retryLoad">Повторить</button>
+        <button class="chip-btn primary" id="retryLoad" style="display:block;float:none;position:static;width:auto;min-width:160px;margin:16px auto 0;">Повторить</button>
       </div>
     `;
     const retry = document.getElementById("retryLoad");

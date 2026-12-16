@@ -643,8 +643,8 @@
         const r = mainFab.getBoundingClientRect();
         if (!r.width) return;
         const size = 44;
-        btn.style.right = Math.max(0, window.innerWidth - r.right + (r.width - size) / 2) + "px";
-        btn.style.bottom = Math.max(0, window.innerHeight - r.top + 12) + "px";
+        btn.style.right = Math.max(0, document.documentElement.clientWidth - r.right + (r.width - size) / 2) + "px";
+        btn.style.bottom = Math.max(0, document.documentElement.clientHeight - r.top + 12) + "px";
         const z = parseInt(getComputedStyle(mainFab).zIndex, 10);
         btn.style.zIndex = isNaN(z) ? 40 : z;
       }
